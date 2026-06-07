@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Agent Dashboard</title>
+<style>
+body { font-family: sans-serif; padding: 20px; background: #0a0a0a; color: #eee; }
+.session { border: 1px solid #333; padding: 10px; margin: 10px 0; border-radius: 8px; }
+.stream-box { background: #111; border: 1px solid #0f0; padding: 15px; margin-top: 20px; 
+              font-family: monospace; white-space: pre-wrap; min-height: 200px; }
+.btn { background: #ff4444; color: white; border: none; padding: 5px 10px; cursor: pointer; }
+input, button { padding: 8px; margin: 5px; }
+.meta { color: #0f0; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>🤖 Multi-Agent Dashboard</h1>
+
+<h3>Live Test Stream</h3>
+<input id="taskInput" placeholder="Type task..." size="50">
+<select id="roleSelect">
+  <option value="specialist">Specialist - 2.5 Flash MEDIUM</option>
+  <option value="manager">Manager - Gemini 3 HIGH</option>
+  <option value="grader">Grader - Gemini 3 HIGH</option>
+</select>
+<button onclick="startStream()">Stream</button>
+<div id="stream" class="stream-box">Waiting...</div>
+
+<h3>Sessions</h3>
+<div id="sessions"></div>
+
+<script>
+let evtSource = null;
+
+function startStream() {
+    if (evtSource) evtSource.close();
+    
+    const task = document.getElementById('taskInput').value;
+    const role = document.getElementById('roleSelect').value;
+    const streamDiv = document.getElementById('stream');
+    
+    streamDiv.innerHTML = '';
+    evtSource = new EventSource(`/stream?task=${encodeURIComponent(task)}&role=${role}`);
+    
+    evtSource.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+        if (data.type === 'start') {
+            streamDiv.innerHTML += `<div class="meta">▶ ${data.model} | thinking: ${data.thinking}</div>\n`;
+        } else if (data.type === 'token') {
+            streamDiv.innerHTML += data.text;
+            streamDiv.scrollTop = streamDiv.scrollHeight;
+        } else if (data.type === 'done') {
+            streamDiv.innerHTML += '\n\n<div class="meta">✓ Done</div>';
+            evtSource.close();
+        }
+    };
+}
+
+// Load sessions - your existing code here
+fetch('/sessions').then(r=>r.json()).then(list=>{
+    document.getElementById('sessions').innerHTML = list.map(f=>`
+        <div class="session">
+            ${f}
+            <button class="btn" onclick="del('${f}')">DELETE</button>
+        </div>
+    `).join('');
+});
+
+function del(f) {
+    fetch('/delete/'+f, {method: 'POST'}).then(()=>location.reload());
+}
+</script>
+</body>
+</html>
